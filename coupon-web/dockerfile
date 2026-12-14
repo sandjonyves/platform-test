@@ -1,19 +1,38 @@
 # firebase-admin 14 exige Node >= 22
-FROM node:22-slim
+
+# ---------- Étape 1 : build (devDependencies, Tailwind) ----------
+FROM node:22-slim AS build
 
 WORKDIR /app
 
 COPY . .
 
 # npm ci : installe exactement les versions du package-lock.json
+# (le postinstall génère déjà le CSS Tailwind)
 RUN npm ci --silent
 
 RUN npm run build:css
 
 RUN npm prune --omit=dev
 
+# ---------- Étape 2 : image d'exécution minimale ----------
+FROM node:22-slim
+
+# Correctifs de sécurité du système, puis suppression de npm / npx / corepack :
+# inutiles à l'exécution (on lance directement node) et source d'alertes CVE.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+
+WORKDIR /app
+
+COPY --from=build --chown=node:node /app /app
+
 ENV NODE_ENV=production
 ENV PORT=3000
+
+USER node
 
 EXPOSE 3000
 
